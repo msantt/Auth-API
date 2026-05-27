@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId; // Alterado para evitar o bug do offset
 import java.util.Optional;
 
 @Service
@@ -19,28 +19,46 @@ public class AuthService {
     @Autowired
     private UserRepository userRepository;
 
-
     private final String PALAVRA_SECRETA = "minha-chave";
 
+    // 1. Método para Salvar o usuário no PostgreSQL (Cadastro)
+    public String createUser(String login, String senha) {
+        // Checa com o Repository se o login já existe
+        Optional<User> usuarioExistente = userRepository.findByLogin(login);
+        if (usuarioExistente.isPresent()) {
+            throw new RuntimeException("Erro: Usuário já cadastrado!");
+        }
 
-    public String autenticar(String loginDigitado,String senhaDigitada){
+        // Se não existir, cria o objeto do seu Model e salva
+        User novoUser = new User();
+        novoUser.setLogin(login);
+        novoUser.setSenha(senha);
 
+        userRepository.save(novoUser); // Repository manda pro banco!
+
+        return "Usuário cadastrado com sucesso!";
+    }
+
+    // 2. Método de Login Real (Autentica e gera o Token JWT)
+    public String autenticar(String loginDigitado, String senhaDigitada) {
         Optional<User> userOptional = userRepository.findByLogin(loginDigitado);
 
-        if (userOptional.isEmpty()){
+        if (userOptional.isEmpty()) {
             throw new RuntimeException("Usuário não encontrado!");
         }
 
         User userBanco = userOptional.get();
 
-        if (!userBanco.getSenha().equals(senhaDigitada)){
+        if (!userBanco.getSenha().equals(senhaDigitada)) {
             throw new RuntimeException("Senha incorreta!");
         }
 
+        // Se a senha bater, gera e retorna o token de acesso
         return gerarToken(userBanco);
-    };
+    } // Corrigido: Removido o ";" que estava aqui
 
-    private String gerarToken(User user){
+    // 3. Método Privado para Construir o Token JWT
+    private String gerarToken(User user) {
         try {
             Algorithm algorithm = Algorithm.HMAC256(PALAVRA_SECRETA);
             return JWT.create()
@@ -48,12 +66,14 @@ public class AuthService {
                     .withSubject(user.getLogin())
                     .withExpiresAt(gerarDataExpiracao())
                     .sign(algorithm);
-        } catch (JWTCreationException exception){
+        } catch (JWTCreationException exception) {
             throw new RuntimeException("Erro ao gerar o token de acesso.", exception);
         }
     }
 
-    private Instant gerarDataExpiracao(){
-        return LocalDateTime.now().plusHours(2).toInstant(ZoneOffset.of("-30:00"));
+    // 4. Método para calcular a expiração sem quebrar no fuso horário do Windows
+    private Instant gerarDataExpiracao() {
+        // Define 2 horas de validade usando explicitamente o fuso de Brasília/São Paulo
+        return LocalDateTime.now().plusHours(2).atZone(ZoneId.of("America/Sao_Paulo")).toInstant();
     }
 }

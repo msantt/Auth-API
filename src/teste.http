@@ -1,4 +1,13 @@
+### 1. Criar um Novo Usuário (Cadastro)
+POST http://localhost:8080/auth/register
+Content-Type: application/x-www-form-urlencoded
+
+login=santos&senha=secreta
+
+###
+
+### 2. Efetuar Login (Autenticação)
 POST http://localhost:8080/auth/login
 Content-Type: application/x-www-form-urlencoded
 
-login=hacker&senha=999
+login=santos&senha=secreta
