@@ -39,7 +39,7 @@ public class AuthService {
         return "Usuário cadastrado com sucesso!";
     }
 
-    // 2. Método de Login Real (Autentica e gera o Token JWT)
+    // 2. Metodo de Login Real (Autentica e gera o Token JWT)
     public String autenticar(String loginDigitado, String senhaDigitada) {
         Optional<User> userOptional = userRepository.findByLogin(loginDigitado);
 
@@ -57,7 +57,7 @@ public class AuthService {
         return gerarToken(userBanco);
     } // Corrigido: Removido o ";" que estava aqui
 
-    // 3. Método Privado para Construir o Token JWT
+    // 3. Metodo Privado para Construir o Token JWT
     private String gerarToken(User user) {
         try {
             Algorithm algorithm = Algorithm.HMAC256(PALAVRA_SECRETA);
@@ -78,11 +78,11 @@ public class AuthService {
     }
 
     // READ (Listar todos os usuários do banco)
-    private java.util.List<User> listarTodos(){
+    public java.util.List<User> listarTodos(){
         return userRepository.findAll();
     };
 
-    private String atualizarSenha(String login, String novaSenha) {
+    public String atualizarSenha(String login, String novaSenha) {
         User user = userRepository.findByLogin(login)
                 .orElseThrow(() -> new RuntimeException("Usuário não encontrado para atualizar!"));
 
@@ -94,7 +94,7 @@ public class AuthService {
 
     };
 
-    private String deletarUser(String login){
+    public String deletarUser(String login){
         User user = userRepository.findByLogin(login)
                 .orElseThrow(()-> new RuntimeException("Usuário não encontrado para deletar!"));
 

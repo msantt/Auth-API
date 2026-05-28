@@ -18,10 +18,9 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/auth/**").permitAll()
+                        .requestMatchers("/auth/**").permitAll() // <-- Deixando assim, libera POST, GET, PUT e DELETE para tudo que começar com /auth/
                         .anyRequest().authenticated()
                 )
                 .build();
-
     }
 }
