@@ -21,7 +21,7 @@ public class AuthService {
 
     private final String PALAVRA_SECRETA = "minha-chave";
 
-    // 1. Método para Salvar o usuário no PostgreSQL (Cadastro)
+    // 1. Metodo para Salvar o usuário no PostgreSQL (Cadastro)
     public String createUser(String login, String senha) {
         // Checa com o Repository se o login já existe
         Optional<User> usuarioExistente = userRepository.findByLogin(login);
@@ -71,9 +71,35 @@ public class AuthService {
         }
     }
 
-    // 4. Método para calcular a expiração sem quebrar no fuso horário do Windows
+    // 4. Metodo para calcular a expiração sem quebrar no fuso horário do Windows
     private Instant gerarDataExpiracao() {
         // Define 2 horas de validade usando explicitamente o fuso de Brasília/São Paulo
         return LocalDateTime.now().plusHours(2).atZone(ZoneId.of("America/Sao_Paulo")).toInstant();
     }
+
+    // READ (Listar todos os usuários do banco)
+    private java.util.List<User> listarTodos(){
+        return userRepository.findAll();
+    };
+
+    private String atualizarSenha(String login, String novaSenha) {
+        User user = userRepository.findByLogin(login)
+                .orElseThrow(() -> new RuntimeException("Usuário não encontrado para atualizar!"));
+
+        user.setSenha(novaSenha);
+
+        userRepository.save(user);
+
+        return "Senha atualizada com sucesso";
+
+    };
+
+    private String deletarUser(String login){
+        User user = userRepository.findByLogin(login)
+                .orElseThrow(()-> new RuntimeException("Usuário não encontrado para deletar!"));
+
+        userRepository.delete(user);
+
+        return "Usuário deletado com sucesso!";
+    };
 }
