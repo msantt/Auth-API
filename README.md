@@ -1,106 +1,130 @@
-# 🔐 Spring Boot Auth API (PostgreSQL + JWT)
+# Auth-API
 
-<p align="center"><img src="https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=java" alt="Java"> <img src="https://img.shields.io/badge/Spring%20Boot-4-brightgreen?style=for-the-badge&logo=spring" alt="Spring Boot"> <img src="https://img.shields.io/badge/PostgreSQL-4479A1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"> <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white" alt="JWT"></p>
+**API REST de autenticação stateless em Java e Spring Boot.** Cadastro e login com senha em BCrypt, token JWT assinado e rotas protegidas por um filtro que confere o token em toda requisição.
 
-## 📌 Sobre o Projeto
-
-Este projeto consiste em uma **API REST de Autenticação e Autorização Stateless**, desenvolvida para fins de estudo e consolidação de conhecimentos em engenharia de software com o ecossistema **Spring**. 
-
-A aplicação expõe endpoints para cadastro e login: valida as credenciais no banco relacional e devolve um token **JWT (JSON Web Token)** assinado. Esse token é exigido nas demais rotas.
-
-### 🛡️ Segurança
-
-| O quê | Como |
-| --- | --- |
-| **Senha nunca é salva em texto** | Guardo só o hash **BCrypt** (com sal aleatório). Nem quem lê o banco vê a senha. |
-| **Rotas protegidas por token** | Um filtro (`TokenFilter`) valida o `Authorization: Bearer <token>` em toda requisição. Só `/auth/register` e `/auth/login` são abertas. Sem token: **401**. |
-| **Cada um mexe só na própria conta** | Trocar senha e apagar conta usam o login que está **dentro do token**, não um parâmetro que qualquer um poderia mandar. |
-| **A senha não sai na resposta** | `/auth/users` devolve um DTO (`UserResponse`) só com `id` e `login`. |
-| **Chave do JWT fora do código** | Vem da variável `JWT_SECRET`. Sem ela a aplicação não sobe. |
-| **Login não revela quem existe** | "Usuário não existe" e "senha errada" dão a mesma resposta. |
+[![CI](https://github.com/msantt/Auth-API/actions/workflows/ci.yml/badge.svg)](https://github.com/msantt/Auth-API/actions/workflows/ci.yml)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-4-6DB33F?logo=springboot&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?logo=springsecurity&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![JWT](https://img.shields.io/badge/JWT-000000?logo=jsonwebtokens&logoColor=white)
 
 ---
 
-## 🏗️ Modelo de Organização e Arquitetura
+## Sumário
 
-O projeto foi construído seguindo o padrão de **Arquitetura em Camadas (Layered Architecture)**, o que garante a separação de conceitos (*Separation of Concerns*), facilidade de manutenção e alta escalabilidade. 
+- [O que é](#o-que-é)
+- [Endpoints](#endpoints)
+- [Como funciona](#como-funciona)
+- [Segurança](#segurança)
+- [Arquitetura](#arquitetura)
+- [Rodar na sua máquina](#rodar-na-sua-máquina)
+- [Testes](#testes)
+- [O que aprendi](#o-que-aprendi)
+- [Limites conhecidos](#limites-conhecidos)
 
-Abaixo está a estrutura exata das pastas do projeto, mantida de forma limpa, otimizada e sem códigos redundantes:
+---
+
+## O que é
+
+Uma API que resolve a parte de **quem é você** (autenticação) e **o que você pode fazer** (autorização) sem guardar sessão no servidor: depois do login, quem identifica o usuário é o token que ele carrega em cada requisição.
+
+Projeto de estudo do ecossistema Spring, feito para entender na prática o que cai em qualquer back-end: hash de senha, JWT, filtros do Spring Security e a regra de que um usuário não mexe nos dados de outro.
+
+---
+
+## Endpoints
+
+| Método | Rota | Token | O que faz |
+| --- | --- | :---: | --- |
+| `POST` | `/auth/register` | — | Cadastra `login` e `senha` |
+| `POST` | `/auth/login` | — | Confere a senha e devolve o token JWT |
+| `GET` | `/auth/users` | ✅ | Lista os usuários (só `id` e `login`) |
+| `PUT` | `/auth/update` | ✅ | Troca a senha **de quem está logado** (`novaSenha`) |
+| `DELETE` | `/auth/deletar` | ✅ | Apaga **a própria** conta |
+
+Sem token, ou com token vencido ou falso, as rotas protegidas respondem **401 Unauthorized**. Login com senha errada também responde **401**.
+
+---
+
+## Como funciona
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant F as TokenFilter
+    participant A as AuthController
+    participant S as AuthService
+    participant DB as PostgreSQL
+
+    C->>A: POST /auth/login (login, senha)
+    A->>S: autenticar
+    S->>DB: busca o usuário
+    S->>S: BCrypt confere a senha com o hash
+    S-->>C: token JWT (vale 2 horas)
+
+    C->>F: GET /auth/users + Authorization: Bearer <token>
+    F->>F: valida assinatura, emissor e validade
+    F->>A: requisição autenticada como "login"
+    A-->>C: lista sem senhas
+```
+
+---
+
+## Segurança
+
+| Risco | Como a API trata |
+| --- | --- |
+| Vazamento do banco expor as senhas | Só o **hash BCrypt** é salvo, com sal aleatório por senha |
+| Acesso sem login | `TokenFilter` valida o `Bearer` em toda requisição; só cadastro e login são abertos |
+| Um usuário alterar ou apagar outro | Troca de senha e exclusão usam o login **de dentro do token**, não um parâmetro enviado pelo cliente |
+| Senha aparecer na resposta | `/auth/users` devolve o DTO `UserResponse` (`id`, `login`) |
+| Chave do JWT no código | Vem da variável `JWT_SECRET`; sem ela a aplicação não sobe |
+| Descobrir quais logins existem | "Usuário não existe" e "senha errada" têm a mesma resposta |
+
+---
+
+## Arquitetura
+
+Arquitetura em camadas: cada pasta tem uma responsabilidade.
 
 ```text
 com.example.Login
-├── ⚙️ config
-│   └── SecurityConfig       # Regras de acesso, filtro do token e BCrypt
-├── 🎮 controller
-│   └── AuthController       # Endpoints HTTP
-├── 📨 dto
-│   └── UserResponse         # O que a API devolve sobre um usuário (sem senha)
-├── 🔑 security
-│   ├── TokenService         # Gera e valida o JWT
-│   └── TokenFilter          # Lê o "Bearer" de cada requisição
-├── 📦 model
-│   └── User                 # Entidade JPA que mapeia a tabela no PostgreSQL
-├── 🗄️ repository
-│   └── UserRepository       # Interface de persistência de dados (Spring Data JPA)
-└── 🧠 service
-    └── AuthService          # Regras de negócio: cadastro, login, troca de senha
-
+├── config/       SecurityConfig     regras de acesso, filtro do token e BCrypt
+├── controller/   AuthController     endpoints HTTP
+├── dto/          UserResponse       o que a API devolve sobre um usuário
+├── model/        User               entidade JPA (tabela tb_users)
+├── repository/   UserRepository     acesso ao banco com Spring Data JPA
+├── security/     TokenService       gera e valida o JWT
+│                 TokenFilter        lê o "Bearer" de cada requisição
+└── service/      AuthService        regras: cadastro, login, troca de senha
 ```
 
-### Detalhes das Camadas:
-
-1. **Controller (`AuthController`)**: Funciona como a porta de entrada da aplicação. Ela recebe as requisições HTTP, valida o formato dos dados de entrada (`@RequestParam`) e direciona o fluxo para o serviço correspondente, retornando um `ResponseEntity` adequado (HTTP 200 OK ou HTTP 400 Bad Request).
-2. **Service (`AuthService`)**: É o cérebro da aplicação. Centraliza todas as regras de negócio: verifica se um usuário já existe antes de cadastrá-lo, compara as senhas informadas e gerencia o ciclo de vida do Token JWT.
-3. **Repository (`UserRepository`)**: Estende as capacidades do `JpaRepository`. É responsável por abstrair completamente os comandos SQL, utilizando o mapeamento ORM (Hibernate) para buscar usuários por login de forma limpa (`findByLogin`).
-
----
-
-## 🛠️ Tecnologias, Linguagens e Dependências
-
-A stack tecnológica do projeto foi selecionada com base nas ferramentas mais exigidas pelo mercado de desenvolvimento Java atual:
-
-### Linguagens e Ferramentas:
-
-* **Java 21**: Utilização de recursos modernos da linguagem, como `record`, a API de datas (`java.time`) e `Optional`.
-* **Maven**: Gerenciador de dependências e automação de build do projeto.
-* **PostgreSQL**: Banco de dados relacional robusto utilizado para persistir as informações dos usuários cadastrados.
-
-### Dependências Principais (`pom.xml`):
-
-| Dependência | Finalidade |
+| Tecnologia | Para quê |
 | --- | --- |
-| **Spring Boot Starter Web** | Responsável por fornecer a infraestrutura para criar os endpoints REST e rodar o servidor embutido Tomcat. |
-| **Spring Boot Starter Security** | Motor de segurança do projeto. Utilizado para bloquear acessos maliciosos e aplicar políticas de autenticação. |
-| **Spring Boot Starter Data JPA** | Facilitar a persistência de dados através do Hibernate, eliminando a necessidade de escrever queries SQL manualmente. |
-| **PostgreSQL Driver** | Permite a conexão nativa e a troca de dados entre a aplicação Spring Boot e o servidor Postgres. |
-| **Java-JWT (Auth0)** | Biblioteca especializada utilizada para criar, assinar com algoritmo de hash (HMAC256) e validar os tokens JWT. |
-| **H2** (só nos testes) | Banco em memória: os testes rodam sem precisar de Postgres. |
+| **Java 21** | Linguagem (usa `record` e `java.time`) |
+| **Spring Boot 4 (Web MVC)** | Servidor HTTP e endpoints REST |
+| **Spring Security** | Cadeia de filtros, BCrypt e regras de acesso |
+| **Spring Data JPA + Hibernate** | Persistência sem escrever SQL à mão |
+| **PostgreSQL** | Banco da aplicação |
+| **java-jwt (Auth0)** | Assinar (HMAC256) e validar o token |
+| **H2** | Banco em memória, só nos testes |
+| **GitHub Actions** | Roda os testes a cada push |
 
 ---
 
-## 🧠 Minha Experiência e Aprendizados Técnicos
+## Rodar na sua máquina
 
-Desenvolver este projeto foi um marco fundamental na minha evolução como desenvolvedor backend. Durante o processo, enfrentei e soube superar desafios reais de arquitetura e infraestrutura:
+**Pré-requisitos:** Java 21 e PostgreSQL com um banco chamado `BancoLogin`.
 
-* **Processo de Refatoração (*Refactoring*):** Identifiquei que o desenvolvimento inicial continha classes redundantes divididas entre contextos de usuário e autenticação. Apliquei os conceitos de Clean Code para unificar e centralizar toda a inteligência do sistema nas classes focadas em `Auth` (`AuthController` e `AuthService`), deixando o projeto limpo e eliminando qualquer código morto ou duplicado.
-* **Ajuste de Fuso Horário no Ambiente Windows:** Durante a geração do JWT, enfrentei um bug crítico onde o Windows e o Java entravam em conflito ao calcular o fuso horário da data de expiração, gerando o erro `Zone offset hours not in valid range: value -30`. Corrigi o problema configurando explicitamente a propriedade `spring.jpa.properties.hibernate.jdbc.time_zone` no Spring e forçando o uso de `ZoneId.of("America/Sao_Paulo")` no Java. Depois simplifiquei para `Instant.now().plus(2 horas)`: o `Instant` é sempre UTC, então o fuso do computador deixa de importar.
-* **Gerenciamento Stateless com Spring Security:** Compreendi na prática a diferença entre sessões tradicionais e a autenticação Stateless (sem estado), configurando a aplicação para não guardar dados de sessão no servidor, delegando a responsabilidade de identificação inteiramente ao Token portado pelo cliente.
-
----
-
-## 🛣️ Como Executar e Testar os Endpoints
-
-### Pré-requisitos
-
-1. **Java 21** e **PostgreSQL** instalados, com um banco chamado `BancoLogin`.
-2. Variáveis de ambiente (nada de senha dentro do código):
+**1. Configure as variáveis de ambiente** (nenhuma senha fica no código):
 
 | Variável | Obrigatória | Padrão |
-| --- | --- | --- |
-| `JWT_SECRET` | **sim** | sem padrão: a aplicação não sobe sem ela |
-| `DB_PASSWORD` | se o seu Postgres tiver senha | vazio |
-| `DB_USER` | não | `postgres` |
-| `DB_URL` | não | `jdbc:postgresql://localhost:5432/BancoLogin` |
+| --- | :---: | --- |
+| `JWT_SECRET` | ✅ | — (a aplicação não sobe sem ela) |
+| `DB_PASSWORD` | se o Postgres tiver senha | vazio |
+| `DB_USER` | | `postgres` |
+| `DB_URL` | | `jdbc:postgresql://localhost:5432/BancoLogin` |
 
 No PowerShell:
 
@@ -109,48 +133,68 @@ $env:JWT_SECRET = "uma-frase-longa-e-aleatoria"
 $env:DB_PASSWORD = "sua-senha-do-postgres"
 ```
 
-### Executando a Aplicação
+**2. Suba a aplicação:**
 
-Abra o projeto na sua IDE (como o IntelliJ IDEA), aguarde o Maven baixar as dependências e execute a classe `LoginApplication.java`. O console exibirá que o Tomcat foi iniciado na porta `8080`.
-
-### Testando via Terminal (PowerShell ou CMD)
-
-Para realizar os testes sem conflitos de interpretadores de comando, utilize o `curl.exe` do Windows:
-
-#### 1. Realizar Cadastro de um Usuário:
-
-```bash
-curl.exe -X POST http://localhost:8080/auth/register -d "login=santos&senha=secreta"
-
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
 
-* **Resposta Esperada:** `Usuário cadastrado com sucesso!`
+No Linux ou macOS: `./mvnw spring-boot:run`. Sobe em `http://localhost:8080`.
 
-#### 2. Realizar Login (Geração do Token):
-
-```bash
-curl.exe -X POST http://localhost:8080/auth/login -d "login=santos&senha=secreta"
-
-```
-
-* **Resposta Esperada:** O terminal retornará uma String correspondente ao Token JWT gerado (Ex: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...`).
-
-#### 3. Usar o token nas rotas protegidas:
+**3. Teste com `curl`** (no Windows use `curl.exe`):
 
 ```bash
-curl.exe http://localhost:8080/auth/users -H "Authorization: Bearer SEU_TOKEN"
-curl.exe -X PUT http://localhost:8080/auth/update -H "Authorization: Bearer SEU_TOKEN" -d "novaSenha=outra"
-curl.exe -X DELETE http://localhost:8080/auth/deletar -H "Authorization: Bearer SEU_TOKEN"
+# Cadastro
+curl -X POST http://localhost:8080/auth/register -d "login=santos&senha=secreta"
+
+# Login: devolve o token
+curl -X POST http://localhost:8080/auth/login -d "login=santos&senha=secreta"
+
+# Rotas protegidas: troque SEU_TOKEN pelo token recebido
+curl http://localhost:8080/auth/users -H "Authorization: Bearer SEU_TOKEN"
+curl -X PUT http://localhost:8080/auth/update -H "Authorization: Bearer SEU_TOKEN" -d "novaSenha=outra"
+curl -X DELETE http://localhost:8080/auth/deletar -H "Authorization: Bearer SEU_TOKEN"
 ```
 
-* Sem o token, ou com um token vencido (validade de 2 horas), a resposta é **401 Unauthorized**.
+O conteúdo do token pode ser inspecionado em [jwt.io](https://jwt.io/).
 
-### Testes automatizados
+---
+
+## Testes
 
 ```bash
-mvn test
+./mvnw test
 ```
 
-Os testes sobem a aplicação inteira com banco H2 em memória e conferem: senha salva como hash, login com senha errada recusado, rotas bloqueadas sem token, senha fora da resposta e que um usuário não consegue trocar a senha de outro.
+Os testes sobem a aplicação inteira com banco H2 em memória (não precisa de Postgres) e rodam no CI a cada push.
 
-> 💡 **Dica:** O token gerado pode ser copiado e inspecionado publicamente no site **[jwt.io](https://jwt.io/)** para validação dos dados de payload.
+| Teste | Garante que |
+| --- | --- |
+| `senhaFicaSalvaComoHash` | o banco guarda o hash BCrypt, não a senha |
+| `senhaErradaNaoGeraToken` | senha errada recebe 401 e nenhum token |
+| `listarSemTokenEhBloqueado` | sem token, ou com token falso, a resposta é 401 |
+| `listarComTokenNaoMostraSenha` | a resposta não tem o campo `senha` |
+| `cadaUmSoTrocaAPropriaSenha` | um usuário logado não altera a senha de outro |
+| `deletarSemTokenEhBloqueado` | ninguém apaga conta sem estar logado |
+| `contextLoads` | a aplicação sobe com a configuração completa |
+
+---
+
+## O que aprendi
+
+- **Refatoração:** a primeira versão tinha classes duplicadas entre "usuário" e "autenticação". Unifiquei tudo em `AuthController` e `AuthService` e tirei o código morto.
+- **Fuso horário no Windows:** ao gerar o JWT, o cálculo da expiração quebrava com `Zone offset hours not in valid range: value -30`. Primeiro corrigi fixando o fuso (`ZoneId.of("America/Sao_Paulo")` e `hibernate.jdbc.time_zone`). Depois simplifiquei para `Instant.now().plus(2 horas)`: o `Instant` é sempre UTC, então o fuso do computador deixa de importar.
+- **Stateless na prática:** o servidor não guarda sessão. Quem prova a identidade é o token, e por isso ele precisa ser conferido em toda requisição, não só emitido no login.
+- **Segurança de verdade:** emitir um token não protege nada se ninguém o valida. A API passou a ter o filtro, o hash de senha e a regra de que cada um só mexe na própria conta.
+
+---
+
+## Limites conhecidos
+
+O que ainda não foi feito, de propósito, para manter o escopo de estudo:
+
+- **Sem refresh token:** quando o token vence (2 horas), é preciso logar de novo.
+- **Sem perfis de acesso** (ex.: admin e usuário comum): qualquer usuário logado lista os demais.
+- **Sem limite de tentativas** de login contra força bruta.
+- **Dados enviados como formulário** (`-d "login=..."`), não como JSON no corpo.
+- **Tabelas criadas pelo Hibernate** (`ddl-auto=update`). Em produção, o certo seria versionar o banco com migrations (Flyway).
