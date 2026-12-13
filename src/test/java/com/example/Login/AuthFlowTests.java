@@ -48,14 +48,14 @@ class AuthFlowTests {
 
     @Test
     void listarSemTokenEhBloqueado() throws Exception {
-        mvc.perform(get("/auth/users")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/auth/users").header("Authorization", "Bearer token-falso")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users").header("Authorization", "Bearer token-falso")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void listarComTokenNaoMostraSenha() throws Exception {
         String token = cadastraELoga("ana", "Segredo123");
-        mvc.perform(get("/auth/users").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/users").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].login").value("ana"))
                 .andExpect(content().string(not(containsString("senha"))));
@@ -65,7 +65,7 @@ class AuthFlowTests {
     void cadaUmSoTrocaAPropriaSenha() throws Exception {
         cadastraELoga("ana", "Segredo123");
         String tokenBeto = cadastraELoga("beto", "Outra456");
-        mvc.perform(put("/auth/update").param("novaSenha", "Nova789").header("Authorization", "Bearer " + tokenBeto))
+        mvc.perform(put("/users/me/password").param("novaSenha", "Nova789").header("Authorization", "Bearer " + tokenBeto))
                 .andExpect(status().isOk());
         // A senha da Ana continua a mesma; a do Beto mudou.
         mvc.perform(post("/auth/login").param("login", "ana").param("senha", "Segredo123")).andExpect(status().isOk());
@@ -75,7 +75,17 @@ class AuthFlowTests {
     @Test
     void deletarSemTokenEhBloqueado() throws Exception {
         cadastraELoga("ana", "Segredo123");
-        mvc.perform(delete("/auth/deletar").param("login", "ana")).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/users/me")).andExpect(status().isUnauthorized());
+        assertThat(repo.findByLogin("ana")).isPresent();
+    }
+
+    @Test
+    void apagarAPropriaContaComToken() throws Exception {
+        cadastraELoga("ana", "Segredo123");
+        String tokenBeto = cadastraELoga("beto", "Outra456");
+        mvc.perform(delete("/users/me").header("Authorization", "Bearer " + tokenBeto)).andExpect(status().isOk());
+        // Só a conta do Beto saiu.
+        assertThat(repo.findByLogin("beto")).isEmpty();
         assertThat(repo.findByLogin("ana")).isPresent();
     }
 

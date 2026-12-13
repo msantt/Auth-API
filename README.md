@@ -57,11 +57,13 @@ A API vem com **Swagger UI**: com a aplicação rodando, abra `http://localhost:
 
 | Método | Rota | Token | O que faz |
 | --- | --- | :---: | --- |
-| `POST` | `/auth/register` | — | Cadastra `login` e `senha` |
-| `POST` | `/auth/login` | — | Confere a senha e devolve o token JWT |
-| `GET` | `/auth/users` | ✅ | Lista os usuários (só `id` e `login`) |
-| `PUT` | `/auth/update` | ✅ | Troca a senha **de quem está logado** (`novaSenha`) |
-| `DELETE` | `/auth/deletar` | ✅ | Apaga **a própria** conta |
+| `POST` | `/auth/register` | Não | Cadastra `login` e `senha` |
+| `POST` | `/auth/login` | Não | Confere a senha e devolve o token JWT |
+| `GET` | `/users` | Sim | Lista os usuários (só `id` e `login`) |
+| `PUT` | `/users/me/password` | Sim | Troca **a minha** senha (`novaSenha`) |
+| `DELETE` | `/users/me` | Sim | Apaga **a minha** conta |
+
+As rotas seguem o padrão REST: a URL é o recurso (substantivo) e o método HTTP é a ação. `/auth` serve só para entrar; `/users` é o recurso usuários; `me` é o usuário dono do token.
 
 Sem token, ou com token vencido ou falso, as rotas protegidas respondem **401 Unauthorized**. Login com senha errada também responde **401**.
 
@@ -73,7 +75,7 @@ Sem token, ou com token vencido ou falso, as rotas protegidas respondem **401 Un
 sequenceDiagram
     participant C as Cliente
     participant F as TokenFilter
-    participant A as AuthController
+    participant A as Controller
     participant S as AuthService
     participant DB as PostgreSQL
 
@@ -83,7 +85,7 @@ sequenceDiagram
     S->>S: BCrypt confere a senha com o hash
     S-->>C: token JWT (vale 2 horas)
 
-    C->>F: GET /auth/users + Authorization: Bearer <token>
+    C->>F: GET /users + Authorization: Bearer <token>
     F->>F: valida assinatura, emissor e validade
     F->>A: requisição autenticada como "login"
     A-->>C: lista sem senhas
@@ -98,7 +100,7 @@ sequenceDiagram
 | Vazamento do banco expor as senhas | Só o **hash BCrypt** é salvo, com sal aleatório por senha |
 | Acesso sem login | `TokenFilter` valida o `Bearer` em toda requisição; só cadastro, login e a documentação são abertos |
 | Um usuário alterar ou apagar outro | Troca de senha e exclusão usam o login **de dentro do token**, não um parâmetro enviado pelo cliente |
-| Senha aparecer na resposta | `/auth/users` devolve o DTO `UserResponse` (`id`, `login`) |
+| Senha aparecer na resposta | `/users` devolve o DTO `UserResponse` (`id`, `login`) |
 | Chave do JWT no código | Vem da variável `JWT_SECRET`; sem ela a aplicação não sobe |
 | Descobrir quais logins existem | "Usuário não existe" e "senha errada" têm a mesma resposta |
 
@@ -111,7 +113,8 @@ Arquitetura em camadas: cada pasta tem uma responsabilidade.
 ```text
 com.example.Login
 ├── config/       SecurityConfig     regras de acesso, filtro do token e BCrypt
-├── controller/   AuthController     endpoints HTTP
+├── controller/   AuthController     /auth: cadastro e login
+│                 UserController     /users: listar, trocar senha, apagar conta
 ├── dto/          UserResponse       o que a API devolve sobre um usuário
 ├── model/        User               entidade JPA (tabela tb_users)
 ├── repository/   UserRepository     acesso ao banco com Spring Data JPA
@@ -174,9 +177,9 @@ curl -X POST http://localhost:8080/auth/register -d "login=santos&senha=secreta"
 curl -X POST http://localhost:8080/auth/login -d "login=santos&senha=secreta"
 
 # Rotas protegidas: troque SEU_TOKEN pelo token recebido
-curl http://localhost:8080/auth/users -H "Authorization: Bearer SEU_TOKEN"
-curl -X PUT http://localhost:8080/auth/update -H "Authorization: Bearer SEU_TOKEN" -d "novaSenha=outra"
-curl -X DELETE http://localhost:8080/auth/deletar -H "Authorization: Bearer SEU_TOKEN"
+curl http://localhost:8080/users -H "Authorization: Bearer SEU_TOKEN"
+curl -X PUT http://localhost:8080/users/me/password -H "Authorization: Bearer SEU_TOKEN" -d "novaSenha=outra"
+curl -X DELETE http://localhost:8080/users/me -H "Authorization: Bearer SEU_TOKEN"
 ```
 
 O conteúdo do token pode ser inspecionado em [jwt.io](https://jwt.io/).
@@ -199,6 +202,7 @@ Os testes sobem a aplicação inteira com banco H2 em memória (não precisa de 
 | `listarComTokenNaoMostraSenha` | a resposta não tem o campo `senha` |
 | `cadaUmSoTrocaAPropriaSenha` | um usuário logado não altera a senha de outro |
 | `deletarSemTokenEhBloqueado` | ninguém apaga conta sem estar logado |
+| `apagarAPropriaContaComToken` | com token, apaga só a própria conta |
 | `documentacaoSwaggerEhPublica` | a documentação abre sem token |
 | `contextLoads` | a aplicação sobe com a configuração completa |
 
@@ -206,7 +210,7 @@ Os testes sobem a aplicação inteira com banco H2 em memória (não precisa de 
 
 ## O que aprendi
 
-- **Refatoração:** a primeira versão tinha classes duplicadas entre "usuário" e "autenticação". Unifiquei tudo em `AuthController` e `AuthService` e tirei o código morto.
+- **Refatoração:** a primeira versão tinha classes duplicadas entre "usuário" e "autenticação". Unifiquei tudo em `AuthController` e `AuthService` e tirei o código morto. Depois separei as rotas no padrão REST: `/auth` para entrar e `/users` para o recurso usuários.
 - **Fuso horário no Windows:** ao gerar o JWT, o cálculo da expiração quebrava com `Zone offset hours not in valid range: value -30`. Primeiro corrigi fixando o fuso (`ZoneId.of("America/Sao_Paulo")` e `hibernate.jdbc.time_zone`). Depois simplifiquei para `Instant.now().plus(2 horas)`: o `Instant` é sempre UTC, então o fuso do computador deixa de importar.
 - **Stateless na prática:** o servidor não guarda sessão. Quem prova a identidade é o token, e por isso ele precisa ser conferido em toda requisição, não só emitido no login.
 - **Segurança de verdade:** emitir um token não protege nada se ninguém o valida. A API passou a ter o filtro, o hash de senha e a regra de que cada um só mexe na própria conta.
