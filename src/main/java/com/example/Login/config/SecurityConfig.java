@@ -26,6 +26,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         // Só cadastro e login são abertos. O resto exige token.
                         .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                        // Documentação do Swagger é pública (só mostra as rotas, não dá acesso a elas).
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 // Sem token (ou token inválido) a resposta é 401, e não 403.

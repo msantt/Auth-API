@@ -80,7 +80,13 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
-		<!-- Banco em memória só para os testes: rodam sem precisar de Postgres -->
+		<!-- Swagger UI: documentação interativa em /swagger-ui.html -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.3.0</version>
+		</dependency>
+	<!-- Banco em memória só para os testes: rodam sem precisar de Postgres -->
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
