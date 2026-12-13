@@ -13,7 +13,8 @@
 
 ## Sumário
 
-- [O que é](#o-que-é)
+- [Sobre](#sobre)
+- [Telas](#telas)
 - [Endpoints](#endpoints)
 - [Como funciona](#como-funciona)
 - [Segurança](#segurança)
@@ -25,11 +26,30 @@
 
 ---
 
-## O que é
+## Sobre
 
 Uma API que resolve a parte de **quem é você** (autenticação) e **o que você pode fazer** (autorização) sem guardar sessão no servidor: depois do login, quem identifica o usuário é o token que ele carrega em cada requisição.
 
 Projeto de estudo do ecossistema Spring, feito para entender na prática o que cai em qualquer back-end: hash de senha, JWT, filtros do Spring Security e a regra de que um usuário não mexe nos dados de outro.
+
+---
+
+## Telas
+
+A API vem com **Swagger UI**: com a aplicação rodando, abra `http://localhost:8080/swagger-ui.html` para ver e testar todos os endpoints pelo navegador.
+
+<img src="docs/img/swagger.png" alt="Swagger UI com os cinco endpoints da API" width="900">
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/register.png" alt="Cadastro de usuário"><br><b>Cadastro</b>: a senha é salva como hash BCrypt.</td>
+<td width="50%"><img src="docs/img/login.png" alt="Login devolvendo o token"><br><b>Login</b>: senha certa devolve o token JWT.</td>
+</tr>
+<tr>
+<td><img src="docs/img/sem-token.png" alt="Rota protegida sem token"><br><b>Sem token</b>: rota protegida responde 401.</td>
+<td><img src="docs/img/com-token.png" alt="Lista de usuários com token"><br><b>Com token</b> (botão <i>Authorize</i>): a lista vem sem senha.</td>
+</tr>
+</table>
 
 ---
 
@@ -76,7 +96,7 @@ sequenceDiagram
 | Risco | Como a API trata |
 | --- | --- |
 | Vazamento do banco expor as senhas | Só o **hash BCrypt** é salvo, com sal aleatório por senha |
-| Acesso sem login | `TokenFilter` valida o `Bearer` em toda requisição; só cadastro e login são abertos |
+| Acesso sem login | `TokenFilter` valida o `Bearer` em toda requisição; só cadastro, login e a documentação são abertos |
 | Um usuário alterar ou apagar outro | Troca de senha e exclusão usam o login **de dentro do token**, não um parâmetro enviado pelo cliente |
 | Senha aparecer na resposta | `/auth/users` devolve o DTO `UserResponse` (`id`, `login`) |
 | Chave do JWT no código | Vem da variável `JWT_SECRET`; sem ela a aplicação não sobe |
@@ -108,6 +128,7 @@ com.example.Login
 | **Spring Data JPA + Hibernate** | Persistência sem escrever SQL à mão |
 | **PostgreSQL** | Banco da aplicação |
 | **java-jwt (Auth0)** | Assinar (HMAC256) e validar o token |
+| **springdoc-openapi** | Gera o Swagger UI a partir do código |
 | **H2** | Banco em memória, só nos testes |
 | **GitHub Actions** | Roda os testes a cada push |
 
@@ -141,7 +162,9 @@ $env:DB_PASSWORD = "sua-senha-do-postgres"
 
 No Linux ou macOS: `./mvnw spring-boot:run`. Sobe em `http://localhost:8080`.
 
-**3. Teste com `curl`** (no Windows use `curl.exe`):
+**3. Teste pelo navegador** em `http://localhost:8080/swagger-ui.html`: faça o login, copie o token, clique em **Authorize** e cole.
+
+**4. Ou teste com `curl`** (no Windows use `curl.exe`):
 
 ```bash
 # Cadastro
@@ -176,6 +199,7 @@ Os testes sobem a aplicação inteira com banco H2 em memória (não precisa de 
 | `listarComTokenNaoMostraSenha` | a resposta não tem o campo `senha` |
 | `cadaUmSoTrocaAPropriaSenha` | um usuário logado não altera a senha de outro |
 | `deletarSemTokenEhBloqueado` | ninguém apaga conta sem estar logado |
+| `documentacaoSwaggerEhPublica` | a documentação abre sem token |
 | `contextLoads` | a aplicação sobe com a configuração completa |
 
 ---

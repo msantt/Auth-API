@@ -2,6 +2,8 @@ package com.example.Login.controller;
 
 import com.example.Login.dto.UserResponse;
 import com.example.Login.service.AuthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,7 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @Operation(summary = "Login: confere a senha e devolve o token JWT")
     @PostMapping("/login")
     public ResponseEntity<String> login(@RequestParam String login, @RequestParam String senha) {
         try {
@@ -33,6 +36,7 @@ public class AuthController {
         }
     }
 
+    @Operation(summary = "Cadastra um usuário")
     @PostMapping("/register")
     public ResponseEntity<String> registrar(@RequestParam String login, @RequestParam String senha) {
         try {
@@ -43,12 +47,14 @@ public class AuthController {
     }
 
     // Exige token. Devolve só id e login: a senha não aparece.
+    @Operation(summary = "Lista os usuários (sem senha)", security = @SecurityRequirement(name = "bearerAuth"))
     @GetMapping("/users")
     public ResponseEntity<List<UserResponse>> listar() {
         return ResponseEntity.ok(authService.listarTodos().stream().map(UserResponse::de).toList());
     }
 
     // "Principal" é quem o TokenFilter autenticou: cada um só mexe na própria conta.
+    @Operation(summary = "Troca a senha de quem está logado", security = @SecurityRequirement(name = "bearerAuth"))
     @PutMapping("/update")
     public ResponseEntity<String> atualizar(Principal usuario, @RequestParam String novaSenha) {
         try {
@@ -58,6 +64,7 @@ public class AuthController {
         }
     }
 
+    @Operation(summary = "Apaga a própria conta", security = @SecurityRequirement(name = "bearerAuth"))
     @DeleteMapping("/deletar")
     public ResponseEntity<String> deletar(Principal usuario) {
         try {
